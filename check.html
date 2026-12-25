@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>慢慢島 連線檢查</title>
+<style>
+  body { margin: 0; min-height: 100vh; background: #7fd0e6; color: #4a3b2a; font: 17px/1.6 system-ui, "PingFang TC", "Noto Sans TC", sans-serif; }
+  main { max-width: 460px; margin: 0 auto; padding: 28px 18px; }
+  h1 { font-size: 24px; margin: 0 0 4px; color: #fff; text-shadow: 0 2px 0 #2f8fa8; }
+  p { margin: 0 0 16px; }
+  ul { list-style: none; margin: 0 0 16px; padding: 6px 18px; background: #fffaf0; border-radius: 16px; }
+  li { padding: 12px 0; border-bottom: 1px solid #eadfc8; }
+  li:last-child { border: 0; }
+  b { display: block; }
+  .ok { color: #2c7a3f; } .bad { color: #b3392b; }
+  small { display: block; overflow-wrap: anywhere; font-size: 13px; color: #4a3b2a; }
+  a { color: #1d5e73; }
+</style>
+</head>
+<body>
+<main>
+  <h1>連線檢查</h1>
+  <p>看看這台裝置能不能用《慢慢島》的連線。大約 20 秒。</p>
+  <ul>
+    <li><b>配對服務</b><span id="relay">檢查中…</span></li>
+    <li><b>玩家互連（自己連自己）</b><span id="p2p">檢查中…</span></li>
+    <li><b>對外連線</b><span id="stun">檢查中…</span></li>
+  </ul>
+  <small id="info"></small>
+  <p><a href="./">回到慢慢島</a></p>
+</main>
+<script src="net-lib.js"></script>
+<script>
+'use strict';
+/* 同一頁開兩個端點（本頁＋一個隱藏框架），走和遊戲一樣的公共配對服務互連 */
+const kid = location.hash.startsWith('#k='), $ = id => document.getElementById(id);
+const code = kid ? location.hash.slice(3) : 'chk' + [...crypto.getRandomValues(new Uint32Array(3))].map(v => v.toString(36)).join('');
+const t0 = performance.now(), sec = () => ((performance.now() - t0) / 1000).toFixed(1);
+const set = (id, ok, s) => { $(id).textContent = s; $(id).className = ok === null ? '' : ok ? 'ok' : 'bad'; };
+const room = P2P.joinRoom({ appId: 'manmanisland.check', password: code, maxUsers: 4 }, code), echo = room.makeAction('echo');
+if (kid) echo.onMessage((d, c) => { echo.send({ back: d.n }, { target: c.peerId }); });
+else {
+  const f = document.createElement('iframe'); f.hidden = true; f.src = 'check.html#k=' + code; document.body.append(f);
+  let joined = false, got = false, errs = [];
+  room.onPeerJoin(c => { joined = true; set('p2p', null, `配對成功（${sec()} 秒），傳資料中…`); echo.send({ n: 7 }, { target: c.peerId }); });
+  echo.onMessage(d => { if (d && d.back === 7) { got = true; set('p2p', true, `可以（${sec()} 秒）`); } });
+  room.onError(e => { errs.push(e && (e.code || e.message)); });
+  const iv = setInterval(() => {
+    const all = Object.entries(P2P.getRelaySockets() || {}), up = all.filter(([, s]) => s && s.readyState === 1);
+    $('info').textContent = `配對站 ${up.length}/${all.length}：` + all.map(([u, s]) => u.replace('wss://', '') + (s && s.readyState === 1 ? ' ✓' : ' ✗')).join('、') + (errs.length ? '｜' + [...new Set(errs)].join('、') : '');
+    if (up.length) set('relay', true, `可以（接上 ${up.length} 個配對站）`);
+    else if (performance.now() - t0 > 15000) set('relay', false, '連不到配對站，請換個網路再試');
+    if (!got && performance.now() - t0 > 40000) { set('p2p', false, joined ? '配對成功，但資料傳不過去' : '沒有配對成功，請重新整理或換個網路再試'); clearInterval(iv); }
+  }, 1000);
+  (async () => {
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] }); let out = false;
+    pc.onicecandidate = e => { if (e.candidate && / srflx /.test(e.candidate.candidate)) { out = true; set('stun', true, '可以，和外面的朋友多半接得起來'); } };
+    pc.createDataChannel('x'); await pc.setLocalDescription(await pc.createOffer());
+    setTimeout(() => { if (!out) set('stun', false, '這個網路擋住了玩家直連，只有同一個 Wi‑Fi 的朋友可能連得上'); pc.close(); }, 12000);
+  })().catch(() => set('stun', false, '這個瀏覽器不支援玩家直連'));
+}
+</script>
+</body>
+</html>
