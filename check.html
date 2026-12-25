@@ -51,7 +51,7 @@ else {
     $('info').textContent = `配對站 ${up.length}/${all.length}：` + all.map(([u, s]) => u.replace('wss://', '') + (s && s.readyState === 1 ? ' ✓' : ' ✗')).join('、') + (errs.length ? '｜' + [...new Set(errs)].join('、') : '');
     if (up.length) set('relay', true, `可以（接上 ${up.length} 個配對站）`);
     else if (performance.now() - t0 > 15000) set('relay', false, '連不到配對站，請換個網路再試');
-    if (!got && performance.now() - t0 > 40000) { set('p2p', false, joined ? '配對成功，但資料傳不過去' : '沒有配對成功，請重新整理或換個網路再試'); clearInterval(iv); }
+    if (!got && performance.now() - t0 > 40000) { set('p2p', false, joined ? '接上了，但資料傳不過去，請重新整理再試' : errs.includes('peer-connect-failed') ? '配對站找得到對方，但這台裝置擋住了直連。請換個網路或瀏覽器再試' : '沒有配對成功，請重新整理或換個網路再試'); clearInterval(iv); }
   }, 1000);
   (async () => {
     const pc = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] }); let out = false;
